@@ -187,16 +187,24 @@ enum StatusBarRenderer {
     }
 
     private static var claudeIcon: NSImage? { symbol(["bolt.fill", "c.circle.fill"], pointSize: 11) }
-    private static var memoryIcon: NSImage? { symbol(["memorychip", "memorychip.fill"], pointSize: 11) }
 
-    /// Builds "[icon] 70% · 04:10  [icon] 50%" for the menu bar button's
+    private static let beijingFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        f.dateFormat = "HH:mm"
+        return f
+    }()
+
+    /// Builds "[icon] 70% · 04:10  BJ 14:05" for the menu bar button's
     /// attributedTitle. `claudeFraction` is nil until the first usage read
     /// completes (or there is no Claude Code history at all), in which case it
     /// renders as "—". `resetCountdown` is the "HH:MM" left in the current 5-hour
     /// rate-limit window (see FiveHourWindow) — shown regardless of whether
     /// `claudeFraction` resolved, since it's computed from the wall clock alone.
+    /// The trailing group is the current Beijing time (Asia/Shanghai, 24h).
     static func title(
-        claudeFraction: Double?, resetCountdown: String, memoryFraction: Double
+        claudeFraction: Double?, resetCountdown: String
     ) -> NSAttributedString {
         let result = NSMutableAttributedString()
         let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
@@ -222,7 +230,7 @@ enum StatusBarRenderer {
             string: " · \(resetCountdown)",
             attributes: [.font: font, .foregroundColor: color]))
         result.append(NSAttributedString(string: "  "))
-        appendGroup(icon: memoryIcon, text: Fmt.percent(memoryFraction))
+        appendGroup(icon: nil, text: "BJ \(beijingFormatter.string(from: Date()))")
 
         return result
     }

@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var planUsageTimer: Timer?
     private var weeklyResetTimer: Timer?
     private var weeklyResetInFlight = false
+    private var clockTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -85,6 +86,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         weeklyResetTimer = Timer.scheduledTimer(
             withTimeInterval: Self.weeklyResetInterval, repeats: true
         ) { [weak self] _ in self?.sampleWeeklyReset() }
+
+        scheduleClockTick()
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(systemDidWake),
+            name: NSWorkspace.didWakeNotification, object: nil)
+    }
+
+    /// One-shot timer re-armed for each minute boundary, so the Beijing clock in the
+    /// menu bar flips on the minute and self-corrects after drift or sleep.
+    private func scheduleClockTick() {
+        clockTimer?.invalidate()
+        let now = Date()
+        let next = (now.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60 + 60
+        let timer = Timer(fire: Date(timeIntervalSinceReferenceDate: next + 0.05), interval: 0, repeats: false) {
+            [weak self] _ in
+            self?.updateStatusBarTitle()
+            self?.scheduleClockTick()
+        }
+        timer.tolerance = 0.5
+        RunLoop.main.add(timer, forMode: .common)
+        clockTimer = timer
+    }
+
+    @objc private func systemDidWake() {
+        updateStatusBarTitle()
+        scheduleClockTick()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -93,12 +120,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         usageTimer?.invalidate()
         planUsageTimer?.invalidate()
         weeklyResetTimer?.invalidate()
+        clockTimer?.invalidate()
     }
 
     // MARK: - Sampling
 
     /// Drives the panel's CPU section and top-process list. Does not touch the menu
-    /// bar — the bar only shows Claude usage % and memory %.
+    /// bar — the bar only shows Claude usage % and Beijing time.
     private func sampleCPU() {
         if let reading = sampler.sampleCPU() {
             cpu = reading
@@ -230,8 +258,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func updateStatusBarTitle() {
         let countdown = Fmt.countdown(planUsage?.fiveHourRemaining() ?? FiveHourWindow.timeRemaining())
         statusItem.button?.attributedTitle = StatusBarRenderer.title(
-            claudeFraction: claudeUsageFraction(), resetCountdown: countdown,
-            memoryFraction: memory.usedFraction)
+            claudeFraction: claudeUsageFraction(), resetCountdown: countdown)
     }
 
     private func refreshPanel() {
